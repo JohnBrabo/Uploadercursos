@@ -1,6 +1,7 @@
 import requests
 import os
 import json
+import time
 from groq import Groq # Biblioteca oficial do Groq
 from dotenv import load_dotenv 
 from colorama import Fore, Back, Style, init
@@ -15,26 +16,58 @@ GROQ_MODEL =  os.getenv('GROQ_MODEL')
 def gerar_descricao_groq(nome_curso):
     client = Groq(api_key=GROQ_API_KEY)
     prompt = f"Crie uma descrição genérica com até 100 palavras para o curso: {nome_curso}."
-    try:
-        response = client.chat.completions.create(
-            model=GROQ_MODEL,
-            messages=[
-                {"role": "system", "content": "Você é um redator de vendas especialista em cursos online."},
-                {"role": "user", "content": prompt}
-            ],
-            max_tokens=200,
-            temperature=0.7
-        )
-        # Verifica se a resposta contém o texto esperado
-        if not response or not hasattr(response, 'choices') or not response.choices:
-            raise Exception(Fore.RED + "Resposta da Groq não contém escolhas válidas.")
-        content = response.choices[0].message.content.strip() if hasattr(response.choices[0].message, 'content') else None
-        if not content:
-            raise Exception(Fore.RED + "Resposta da Groq não contém texto de descrição.")
-        return content
-    except Exception as e:
-        print(Fore.RED + f"Erro crítico na IA Groq: {e}")
-        exit(1)
+    
+    # Loop infinito para tentar novamente após 24h em caso de limite de tokens
+    while True:
+        try:
+            response = client.chat.completions.create(
+                model=GROQ_MODEL,
+                messages=[
+                    {"role": "system", "content": "Você é um redator de vendas especialista em cursos online."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=200,
+                temperature=0.7
+            )
+            # Verifica se a resposta contém o texto esperado
+            if not response or not hasattr(response, 'choices') or not response.choices:
+                raise Exception(Fore.RED + "Resposta da Groq não contém escolhas válidas.")
+            content = response.choices[0].message.content.strip() if hasattr(response.choices[0].message, 'content') else None
+            if not content:
+                raise Exception(Fore.RED + "Resposta da Groq não contém texto de descrição.")
+            return content
+        except Exception as e:
+            error_str = str(e).lower()
+            # Verifica se é erro de limite de tokens/quota
+            is_rate_limit = (
+                'rate limit' in error_str or 
+                '429' in error_str or 
+                'quota' in error_str or 
+                'limit exceeded' in error_str or
+                'too many requests' in error_str or
+                (hasattr(e, 'status_code') and e.status_code == 429)
+            )
+            
+            if is_rate_limit:
+                # Espera 24 horas (86400 segundos)
+                horas_espera = 24
+                segundos_espera = horas_espera * 3600
+                print(Fore.YELLOW + f"\n Limite de tokens alcançado na API Groq!")
+                print(Fore.YELLOW + f"Aguardando {horas_espera} horas antes de tentar novamente...")
+                print(Fore.YELLOW + f" Tempo de espera: {segundos_espera} segundos")
+                
+                # Contador regressivo a cada hora
+                for hora in range(horas_espera, 0, -1):
+                    print(Fore.CYAN + f"   Restam aproximadamente {hora} horas...")
+                    time.sleep(3600)  # Espera 1 hora (3600 segundos)
+                
+                print(Fore.GREEN + f"Tempo de espera concluído! Tentando novamente...\n")
+                continue  # Tenta novamente após 24 horas
+            else:
+                # Para outros erros, imprime e sai
+                print(Fore.RED + f"Erro crítico na IA Groq: {e}")
+                exit(1)
+
 
 
 def gerar_seo(nome, descricao):
