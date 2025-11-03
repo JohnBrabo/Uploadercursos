@@ -9,6 +9,10 @@ from colorama import Fore, Back, Style, init
 load_dotenv()
 init(autoreset=True)
 
+# Obtém o diretório do script atual para garantir que os arquivos sejam encontrados
+# independentemente de onde o script é executado
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 GROQ_API_KEY = os.getenv('GROQ_API_KEY')
 GROQ_MODEL =  os.getenv('GROQ_MODEL')
 
@@ -111,7 +115,8 @@ def read_course_list(file_path):
 
 def read_progress_file():
    try:
-      with open('session.json', 'r', encoding='utf-8') as f: 
+      session_path = os.path.join(SCRIPT_DIR, 'session.json')
+      with open(session_path, 'r', encoding='utf-8') as f: 
            data_2 = json.load(f)
            return int(data_2['counter'])
    except:
@@ -119,10 +124,11 @@ def read_progress_file():
 
 
 def save_progress_file(index):
-    with open('session.json', 'r', encoding='utf-8') as f: 
+    session_path = os.path.join(SCRIPT_DIR, 'session.json')
+    with open(session_path, 'r', encoding='utf-8') as f: 
            data_2 = json.load(f)
            data_2['counter'] = index
-    with open('session.json', 'w', encoding='utf-8') as f: 
+    with open(session_path, 'w', encoding='utf-8') as f: 
          json.dump(data_2, f, indent=4)
 
 
@@ -138,21 +144,23 @@ def cadastrar_site():
         "consumer_key": consumer_key,
         "consumer_secret": consumer_secret
     }
+    sites_path = os.path.join(SCRIPT_DIR, 'sites.json')
     try:
-      with open('sites.json', 'r', encoding='utf-8') as f: 
+      with open(sites_path, 'r', encoding='utf-8') as f: 
         data = json.load(f)
       print(Fore.GREEN + f"Site {name_site} cadastrado com sucesso!")
     except FileNotFoundError:
         data = []
     data.append(site)
-    with open('sites.json', 'w', encoding='utf-8') as f: 
+    with open(sites_path, 'w', encoding='utf-8') as f: 
         data = json.dump(data, f, indent=4)
 
 
 def start_upload():
     name_sites = []
+    sites_path = os.path.join(SCRIPT_DIR, 'sites.json')
     try:
-     with open('sites.json', 'r', encoding='utf-8') as f: 
+     with open(sites_path, 'r', encoding='utf-8') as f: 
         data = json.load(f)
     except FileNotFoundError:
         print(Fore.RED + "Você precisa cadastrar algum site!")
@@ -175,13 +183,14 @@ def start_upload():
         item['category_id'] = category_id
         item['counter'] = 0
 
+        session_path = os.path.join(SCRIPT_DIR, 'session.json')
         try:
-          with open('session.json', 'r', encoding='utf-8') as f: 
+          with open(session_path, 'r', encoding='utf-8') as f: 
            data_2 = json.load(f)
         except FileNotFoundError:
            data_2 = {}
         data_2.update(item)
-        with open('session.json', 'w', encoding='utf-8') as f: 
+        with open(session_path, 'w', encoding='utf-8') as f: 
              data = json.dump(data_2, f, indent=4)
     upload(0)
 
@@ -190,15 +199,17 @@ def start_upload():
   
 
 def upload(progress):
-    with open('session.json', 'r', encoding='utf-8') as f: 
+    session_path = os.path.join(SCRIPT_DIR, 'session.json')
+    with open(session_path, 'r', encoding='utf-8') as f: 
         data = json.load(f)
     img_id = data['img_id']
     category_id = data['category_id']
     products_url = data['products_url']
     consumer_key =  data['consumer_key']
     consumer_secret = data['consumer_secret']
-
-    courses = read_course_list('courses_list.txt')
+    courses_list_path = os.path.join(SCRIPT_DIR, 'courses_list.txt')
+    courses = read_course_list(courses_list_path)
+    i = 0
     for idx, course in enumerate(courses[progress:], start=progress):
         try:
             print(Fore.LIGHTGREEN_EX + f"Processando curso {idx+1}: {course}")
@@ -206,13 +217,18 @@ def upload(progress):
             seo = gerar_seo(course, descricao)
             criar_produto_woocommerce(course, descricao, img_id, seo, category_id, products_url, consumer_key, consumer_secret)
             save_progress_file(idx + 1)
+            i += 1
+            if i == 1000:
+                print("Limite diário atingido!")
+                break
         except Exception as e:
             print(Fore.RED + f"Erro ao criar curso '{course}': {e}")
             break
     else:
         # Só executa se o loop terminar sem break
         print(Fore.GREEN + "Cursos subidos com sucesso!")
-        with open('session.json', 'w') as f:
+        session_path = os.path.join(SCRIPT_DIR, 'session.json')
+        with open(session_path, 'w') as f:
             json.dump({}, f, indent=4)
 
 
@@ -248,12 +264,16 @@ if __name__ == '__main__':
         if resp.lower() == "s" or resp.lower() == "sim" :
             upload(progress)
         elif resp.lower() == "n" or resp.lower() == "não" or resp.lower() == "nao":
-            with open('session.json', 'w') as f:
+            session_path = os.path.join(SCRIPT_DIR, 'session.json')
+            with open(session_path, 'w') as f:
                json.dump({}, f, indent=4)
             loop_menu()
         else:
             print(Fore.RED + "Digite sim ou não!!!")
     else: 
-        with open('session.json', 'w') as f:
+        session_path = os.path.join(SCRIPT_DIR, 'session.json')
+        with open(session_path, 'w') as f:
                json.dump({}, f, indent=4)
         loop_menu()  
+
+
